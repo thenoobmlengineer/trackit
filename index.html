@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <!-- OpenStreetMap tiles need a referrer. -->
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <meta name="theme-color" content="#ffffff">
+  <title>Trackit – cycling route planner</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%230f766e'/><path d='M5 24 13 11l5 7 3-4 6 10Z' fill='white'/></svg>">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+  <link rel="stylesheet" href="style.css">
+  <script defer src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+    integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+  <script type="module" src="js/app.js"></script>
+</head>
+<body>
+  <main id="map-area">
+    <div id="map" aria-label="Map. Click to add route points."></div>
+    <button id="locate" class="map-button" type="button" aria-label="Go to my location" title="My location">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="1.5"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg>
+    </button>
+    <div id="hint">Click the map to place your start</div>
+    <div id="alert" role="alert" hidden>
+      <p id="alert-text"></p>
+      <div class="row">
+        <button id="alert-retry" type="button">Retry</button>
+        <button id="alert-straight" type="button">Use straight line</button>
+      </div>
+    </div>
+    <div id="toast" role="status" hidden><span id="toast-text"></span><button id="toast-undo" type="button">Undo</button></div>
+  </main>
+
+  <section id="chart-area" aria-label="Elevation profile" hidden>
+    <p id="reading"></p>
+    <div id="chart" tabindex="0" role="group" aria-label="Elevation chart. Use the left and right arrow keys to read values."></div>
+  </section>
+
+  <aside id="panel" aria-label="Route">
+    <button id="sheet-handle" type="button" aria-expanded="false" aria-controls="panel-body"><span></span><b id="sheet-label">Show details</b></button>
+    <header id="summary">
+      <div class="headline">
+        <p><strong id="total">0.00</strong> km <em id="total-note"></em></p>
+        <button id="theme" type="button" aria-label="Dark mode" aria-pressed="false" title="Dark mode">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5Z"/></svg>
+        </button>
+      </div>
+      <dl class="key-stats">
+        <div><dt>Climb</dt><dd id="climb">–</dd></div>
+        <div><dt>Descent</dt><dd id="descent">–</dd></div>
+        <div><dt>Time</dt><dd id="time">–</dd></div>
+      </dl>
+      <div class="mode" role="group" aria-label="New legs">
+        <button type="button" data-mode="road" aria-pressed="true">Follow roads</button>
+        <button type="button" data-mode="straight" aria-pressed="false">Straight line</button>
+      </div>
+      <div class="tools">
+        <button id="undo" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 7 4 12l5 5M4 12h10a5 5 0 0 1 0 10h-2" transform="translate(0 -3)"/></svg>Undo</button>
+        <button id="reverse" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v15M3.5 8 7 4l3.5 4M17 20V5M13.5 16l3.5 4 3.5-4"/></svg>Reverse</button>
+        <button id="return" type="button" title="Return to start" aria-label="Return to start"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 3-6.200M7 2v4.500h4.500"/></svg>To start</button>
+        <button id="clear" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/></svg>Clear</button>
+      </div>
+    </header>
+
+    <div id="panel-body">
+      <section>
+        <h2>Slope</h2>
+        <dl class="key-stats">
+          <div><dt>Uphill</dt><dd id="km-up">–</dd></div>
+          <div><dt>Flat</dt><dd id="km-flat">–</dd></div>
+          <div><dt>Downhill</dt><dd id="km-down">–</dd></div>
+        </dl>
+        <ul id="legend"></ul>
+        <p class="note">Arrows point in your direction of travel. Steepest climb: <b id="steepest">–</b></p>
+      </section>
+      <section>
+        <label class="field" for="speed"><span>Average speed</span>
+          <span><input id="speed" type="number" inputmode="decimal" min="3" max="60" step="0.5"> km/h</span></label>
+      </section>
+      <section>
+        <h2>Saved routes</h2>
+        <form id="save-form" class="row">
+          <input id="route-name" type="text" maxlength="80" placeholder="Route name" aria-label="Route name" autocomplete="off">
+          <button type="submit" class="primary">Save</button>
+        </form>
+        <ul id="saved"></ul>
+        <button id="export" type="button" class="wide">Export GPX</button>
+      </section>
+      <p class="note">Click a point to delete it. Drag the line to add a point; on a touch screen, hold the line briefly first.</p>
+    </div>
+  </aside>
+
+  <dialog id="ask">
+    <form method="dialog">
+      <p id="ask-text"></p>
+      <input id="ask-input" type="text" maxlength="80" aria-labelledby="ask-text" autocomplete="off">
+      <div class="row"><button value="cancel" type="submit" formnovalidate>Cancel</button><button id="ask-ok" value="ok" type="submit" class="primary">OK</button></div>
+    </form>
+  </dialog>
+
+  <noscript>This app needs JavaScript.</noscript>
+  <script>
+    if (location.protocol === 'file:') {
+      document.getElementById('hint').textContent = 'Open this through a local server: run "python3 -m http.server" in this folder, then visit http://localhost:8000';
+    }
+  </script>
+</body>
+</html>
