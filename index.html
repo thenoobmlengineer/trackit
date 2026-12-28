@@ -10,6 +10,8 @@
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%230f766e'/><path d='M5 24 13 11l5 7 3-4 6 10Z' fill='white'/></svg>">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
     integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+  <link rel="stylesheet" href="https://unpkg.com/@fontsource-variable/overpass@6.0.1/index.css"
+    integrity="sha256-BfIcLn79tQd5G2drYtg6poZjjyet49/HD3gEc4218Zk=" crossorigin="">
   <link rel="stylesheet" href="style.css">
   <script defer src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
     integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
@@ -40,17 +42,19 @@
   <aside id="panel" aria-label="Route">
     <button id="sheet-handle" type="button" aria-expanded="false" aria-controls="panel-body"><span></span><b id="sheet-label">Show details</b></button>
     <header id="summary">
-      <div class="headline">
-        <p><strong id="total">0.00</strong> km <em id="total-note"></em></p>
-        <button id="theme" type="button" aria-label="Dark mode" aria-pressed="false" title="Dark mode">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5Z"/></svg>
-        </button>
+      <div class="sign">
+        <div class="headline">
+          <p><strong id="total">0.00</strong> km <em id="total-note"></em></p>
+          <button id="theme" type="button" aria-label="Dark mode" aria-pressed="false" title="Dark mode">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5Z"/></svg>
+          </button>
+        </div>
+        <dl class="key-stats">
+          <div><dt>Climb</dt><dd id="climb">–</dd></div>
+          <div><dt>Descent</dt><dd id="descent">–</dd></div>
+          <div><dt>Time</dt><dd id="time">–</dd></div>
+        </dl>
       </div>
-      <dl class="key-stats">
-        <div><dt>Climb</dt><dd id="climb">–</dd></div>
-        <div><dt>Descent</dt><dd id="descent">–</dd></div>
-        <div><dt>Time</dt><dd id="time">–</dd></div>
-      </dl>
       <div class="mode" role="group" aria-label="New legs">
         <button type="button" data-mode="road" aria-pressed="true">Follow roads</button>
         <button type="button" data-mode="straight" aria-pressed="false">Straight line</button>
@@ -76,6 +80,7 @@
       </section>
       <section>
         <h2>Slope</h2>
+        <div id="strip" aria-hidden="true"></div>
         <dl class="key-stats">
           <div><dt>Uphill</dt><dd id="km-up">–</dd></div>
           <div><dt>Flat</dt><dd id="km-flat">–</dd></div>

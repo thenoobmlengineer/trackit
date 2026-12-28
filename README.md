@@ -32,12 +32,12 @@ You need an internet connection for the map, the routing and the Leaflet library
 When you add or move a point, Trackit suggests up to three routes for that leg.
 The others appear as dashed lines; click a line, its label or its card to use it.
 Each card shows distance, climb and maximum slope, and marks the shortest, least
-steep and steepest route. With several legs, the ‹ › buttons switch between them.
+steep and steepest route. The bars compare metres climbed per km. With several legs, the ‹ › buttons switch between them.
 
 "Steep" here means metres climbed per km over the whole leg. The maximum slope is
 a poor way to rank routes, because they often share the same steepest ramp. If the
 routes hardly differ, Trackit says so instead of naming a winner. Nearly identical
-routes are hidden, so short legs may have only one or two choices. Moving a point
+routes are hidden, so having only one or two choices is normal. Moving a point
 returns its legs to the best route (A).
 
 Each leg remembers whether it follows roads or is a straight line. Straight legs

@@ -176,48 +176,56 @@ function showCompare() {
   $('compare-next').disabled = focus === legs.length - 1;
 
   const straight = leg.mode === 'straight';
+  const steepest = Math.max(...options.map((o) => climbPerKm(o.analysis) ?? 0)) || 1;
   $('options').replaceChildren(...(comparing ? options : []).map((o) => {
     const item = document.createElement('li');
     const button = document.createElement('button');
     button.type = 'button';
     button.setAttribute('aria-pressed', String(o.mode === leg.mode));
-    const top = document.createElement('span');
-    top.className = 'top';
-    top.append(`${o.letter} · ${km(o.analysis.total)}`);
-    for (const text of o.badges) {
-      top.append(Object.assign(document.createElement('span'), { className: 'badge', textContent: text }));
-    }
+    const span = (className, ...content) => {
+      const node = document.createElement('span');
+      node.className = className;
+      node.append(...content);
+      return node;
+    };
     const rate = climbPerKm(o.analysis);
-    const detail = document.createElement('small');
-    detail.textContent = rate === null ? 'No complete elevation data'
-      : `Climbs ${Math.round(o.analysis.climb)} m · ${rate.toFixed(1)} m per km · max ${percent(o.analysis.steepest?.grade ?? 0)}`;
-    button.append(top, detail);
+    const bar = span('bar', span(''));
+    bar.firstChild.style.width = `${((rate ?? 0) / steepest) * 100}%`;
+    const fact = (value, label) => span('fact', span('value', value), ` ${label}`);
+    button.append(
+      span('shield', o.letter),
+      span('distance', km(o.analysis.total)),
+      span('badges', o.badges.join(', ')),
+      ...(rate === null ? [span('facts', 'No complete elevation data')] : [
+        ...(options.length > 1 ? [bar] : []), // one route has nothing to compare with
+        span('facts',
+          fact(`${rate.toFixed(1)} m`, 'per km'),
+          fact(`${Math.round(o.analysis.climb)} m`, 'climb'),
+          fact(percent(o.analysis.steepest?.grade ?? 0), 'max')),
+      ]),
+    );
     button.addEventListener('click', () => choose(o.mode));
     item.append(button);
     return item;
   }));
 
-  const states = comparing ? optionLegs().map((l) => loader.get(l.key).status) : [];
-  const loading = states.includes('pending');
-  const failed = states.includes('failed');
+  // One or two routes is a normal result, so missing alternatives are not reported.
+  const loading = comparing && optionLegs().some((l) => loader.get(l.key).status === 'pending');
   let note = '';
   if (straight) note = 'This leg is a straight line, so there are no other routes.';
   else if (comparing && leg.status !== 'failed') {
     if (loading) note = 'Looking for other routes…';
-    else if (failed) note = 'Some other routes could not be loaded.';
-    else if (options.length < 2) note = 'No clearly different route was found.';
     else if (options.similar) note = 'These routes are about equally steep.';
-    else note = 'Steepness is compared by metres climbed per km.';
+    else if (options.length > 1) note = 'Bars compare metres climbed per km.';
   }
   setText('compare-note', note);
-  $('compare-load').hidden = straight || leg.status !== 'ready' || (comparing && !failed) || loading;
-  setText('compare-load', failed ? 'Try again' : 'Suggest other routes');
+  $('compare-load').hidden = straight || leg.status !== 'ready' || comparing;
 }
 
 $('compare-load').addEventListener('click', () => {
   comparing = true;
   load();
-  loader.retry();
+  refresh();
 });
 for (const [id, step] of [['compare-prev', -1], ['compare-next', 1]]) {
   $(id).addEventListener('click', () => {
@@ -247,6 +255,8 @@ function showSummary() {
   for (const [slope, row] of Object.entries(legendRows)) {
     row.lastChild.textContent = analysis ? km(analysis.bySlope[slope]) : '–';
     if (slope === 'unknown') row.hidden = !analysis?.bySlope.unknown;
+    stripParts[slope].style.flexGrow = analysis?.bySlope[slope] ?? 0;
+    stripParts[slope].hidden = !analysis?.bySlope[slope];
   }
   showTime();
 }
@@ -355,6 +365,7 @@ $('locate').addEventListener('click', () => locate());
 
 // --- Legend, speed and theme ----------------------------------------------------
 const legendRows = {};
+const stripParts = {}; // one bar showing how much of the route has each slope
 const ink = [];
 for (const [slope, { label, range, color, dark }] of Object.entries(C.SLOPES)) {
   const row = document.createElement('li');
@@ -364,13 +375,17 @@ for (const [slope, { label, range, color, dark }] of Object.entries(C.SLOPES)) {
   row.children[2].textContent = range;
   $('legend').append(row);
   legendRows[slope] = row;
+  stripParts[slope] = document.createElement('i');
+  stripParts[slope].style.background = `var(--slope-${slope})`;
+  stripParts[slope].hidden = true;
+  $('strip').append(stripParts[slope]);
   ink.push([`--slope-${slope}`, color, dark ?? color]);
 }
 
 function setTheme(dark) {
   document.documentElement.dataset.theme = dark ? 'dark' : 'light';
   for (const [name, light, darker] of ink) document.documentElement.style.setProperty(name, dark ? darker : light);
-  document.querySelector('meta[name="theme-color"]').content = dark ? '#1b1f24' : '#ffffff';
+  document.querySelector('meta[name="theme-color"]').content = dark ? '#202224' : '#ffffff';
   $('theme').setAttribute('aria-pressed', String(dark));
 }
 setTheme(settings.dark ?? matchMedia('(prefers-color-scheme: dark)').matches);
