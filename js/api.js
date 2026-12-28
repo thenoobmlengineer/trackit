@@ -42,10 +42,11 @@ function explainBrouter(text) {
 
 const isPosition = (c) => Array.isArray(c) && Number.isFinite(c[0]) && Number.isFinite(c[1]);
 
-export async function fetchRoad(from, to, signal) {
+/** option 0 is the best route; 1 and up are BRouter's alternatives. */
+export async function fetchRoad(from, to, signal, option = 0) {
   const at = (p) => `${p.lon.toFixed(6)},${p.lat.toFixed(6)}`;
   const query = new URLSearchParams({
-    lonlats: `${at(from)}|${at(to)}`, profile: C.BROUTER_PROFILE, alternativeidx: '0', format: 'geojson',
+    lonlats: `${at(from)}|${at(to)}`, profile: C.BROUTER_PROFILE, alternativeidx: String(option), format: 'geojson',
   });
   const { ok, body } = await request(`${C.BROUTER_URL}?${query}`, signal, 'The routing service');
   if (!ok) throw new ServiceError(explainBrouter(body));

@@ -134,10 +134,23 @@ export function createMapView(element, handlers) {
     });
   }
 
-  function drawRoute(legs) {
+  function drawRoute(legs, options) {
     routeLayer.clearLayers();
     const add = (latlngs, options) => L.polyline(latlngs, { interactive: false, lineCap: 'round', ...options }).addTo(routeLayer);
     const ends = (leg) => [[leg.from.lat, leg.from.lon], [leg.to.lat, leg.to.lon]];
+
+    // Routes that could be chosen instead: under the route, clickable.
+    for (const option of options) {
+      const latlngs = toLatLngs(option.path);
+      add(latlngs, { color: '#fff', weight: 9, opacity: 0.9 });
+      add(latlngs, { color: '#5b6b8c', weight: 5, opacity: 0.85, dashArray: '10 7', lineCap: 'butt' });
+      const choose = (e) => { L.DomEvent.stop(e); if (Date.now() > ignoreClicksUntil) handlers.onChoose(option.mode); };
+      add(latlngs, { interactive: true, opacity: 0, weight: 24, className: 'option-hit' }).on('click', choose);
+      const label = L.divIcon({ className: 'option-label', html: '<span></span>', iconSize: [0, 0] });
+      const marker = L.marker([option.label.lat, option.label.lon], { icon: label, title: 'Use this route', alt: option.text });
+      marker.on('click', choose).addTo(routeLayer);
+      marker.getElement().firstChild.textContent = option.text;
+    }
 
     for (const { path } of chunks) add(toLatLngs(path), { color: '#fff', weight: 10, opacity: 0.95 });
     for (const { path, cum, sections } of chunks) {
@@ -186,9 +199,10 @@ export function createMapView(element, handlers) {
   }
 
   return {
-    render(route, legs, analyses) {
+    /** options: [{ mode, path, text, label }], the alternatives not in use. */
+    render(route, legs, analyses, options) {
       chunks = analyses;
-      drawRoute(legs);
+      drawRoute(legs, options);
       drawWaypoints(route);
     },
     showSpot({ lat, lon }, slope) {

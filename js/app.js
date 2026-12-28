@@ -4,6 +4,7 @@ import * as R from './route.js';
 import * as store from './storage.js';
 import { alignElevations, analyseRoute, positionAt, ridingMinutes } from './analysis.js';
 import { fetchRoad, fetchStraight } from './api.js';
+import { climbPerKm, compareRoutes, departure, distinctOptions } from './compare.js';
 import { createLegLoader } from './legs.js';
 import { createMapView } from './map.js';
 import { createChart } from './chart.js';
@@ -20,21 +21,29 @@ let mode = 'road';
 let analysis = null; // of the whole route; null while any leg is missing
 let known = []; // analyses of each unbroken run of loaded legs
 let legs = [];
+let focus = 0; // the leg whose alternatives are compared
+let comparing = false; // alternatives are requested only while this is true
+let options = []; // of the focused leg: { option, mode, letter, analysis }
+const optionCache = new WeakMap(); // points -> analysis
 const settings = store.loadSettings();
 
-const loader = createLegLoader({ fetchers: { road: fetchRoad, straight: fetchStraight }, onChange: refresh });
+const loader = createLegLoader({ fetchers: {
+  straight: fetchStraight,
+  ...Object.fromEntries(R.ROAD_MODES.map((m, i) => [m, (from, to, signal) => fetchRoad(from, to, signal, i)])),
+}, onChange: refresh });
 
 if (!window.L) {
   setText('hint', 'The map library could not load. Check your connection and reload the page.');
   throw new Error('Leaflet did not load');
 }
 const map = createMapView($('map'), {
-  onAdd: (p) => commit(R.addWaypoint(route, p, mode)),
-  onInsert: (leg, p) => commit(R.insertWaypoint(route, leg, p)),
-  onMove: (i, p) => commit(R.moveWaypoint(route, i, p)),
+  onAdd: (p) => edit(R.addWaypoint(route, p, mode), route.modes.length),
+  onInsert: (leg, p) => edit(R.insertWaypoint(route, leg, p), leg),
+  onMove: (i, p) => edit(R.moveWaypoint(route, i, p), i - 1),
+  onChoose: choose,
   onDelete(i) {
     const loop = R.isLoop(route) && i === 0;
-    commit(R.deleteWaypoint(route, i));
+    edit(R.deleteWaypoint(route, i), i - 1);
     toast(loop ? 'Loop opened' : 'Point deleted', undo);
   },
 });
@@ -53,6 +62,14 @@ const chart = createChart($('chart'), {
 });
 
 // --- Changing the route ---------------------------------------------------------
+/** A change made on the map: also suggest alternatives for the leg it touched. */
+function edit(next, leg) {
+  if (next === route) return;
+  focus = leg;
+  comparing = true;
+  commit(next);
+}
+
 function commit(next, name = $('route-name').value) {
   if (next === route) return;
   history.push({ route, name: $('route-name').value });
@@ -64,8 +81,20 @@ function show(next, name) {
   route = next;
   $('route-name').value = name;
   hideToast();
-  loader.setLegs(R.routeLegs(route));
+  load();
   refresh();
+}
+
+/** The focused leg in each of its road options, best first. */
+function optionLegs() {
+  const leg = R.routeLegs(route)[focus];
+  if (!leg || leg.mode === 'straight') return [];
+  return R.ROAD_MODES.map((m) => ({ ...leg, mode: m, key: R.legKey(m, leg.from, leg.to) }));
+}
+
+function load() {
+  focus = Math.min(Math.max(0, focus), Math.max(0, route.modes.length - 1));
+  loader.setLegs(R.routeLegs(route), comparing ? optionLegs() : []);
 }
 
 function undo() {
@@ -87,7 +116,14 @@ function refresh() {
   const complete = legs.every((leg) => leg.status === 'ready');
   analysis = complete ? known[0] ?? null : null;
 
-  map.render(route, legs, known);
+  findOptions();
+  map.render(route, legs, known, options.filter((o) => o.mode !== legs[focus].mode).map((o) => ({
+    mode: o.mode,
+    path: o.analysis.path,
+    text: [`${o.letter} · ${km(o.analysis.total)}`, ...o.steepness].join('\n'),
+    label: departure(o.analysis, (options.find((x) => x.mode === legs[focus].mode) ?? options[0]).analysis).position,
+  })));
+  showCompare();
   $('chart-area').hidden = !legs.length;
   chart.update(analysis);
   if (legs.length && !analysis) setText('reading', 'The elevation chart appears when every leg is ready');
@@ -103,6 +139,92 @@ function refresh() {
   $('return').disabled = !legs.length || R.isLoop(route);
   $('export').disabled = !analysis;
   store.saveDraft(route, $('route-name').value, loader);
+}
+
+// --- Comparing alternatives -----------------------------------------------------
+function findOptions() {
+  const ready = optionLegs().map((leg) => ({ mode: leg.mode, ...loader.get(leg.key) })).filter((o) => o.status === 'ready');
+  const current = legs[focus]?.mode;
+  const all = ready.map(({ mode: m, points }) => {
+    if (!optionCache.has(points)) optionCache.set(points, analyseRoute([points]));
+    return { mode: m, analysis: optionCache.get(points) };
+  });
+  // The option in use is always kept, whichever others look the same.
+  all.sort((a, b) => (b.mode === current) - (a.mode === current));
+  options = distinctOptions(all).sort((a, b) => R.roadOption(a.mode) - R.roadOption(b.mode));
+  const best = compareRoutes(options.map((o) => o.analysis));
+  options.forEach((o, i) => {
+    o.letter = 'ABCD'[R.roadOption(o.mode)];
+    o.steepness = [i === best.leastSteep && 'Least steep', i === best.steepest && 'Steepest'].filter(Boolean);
+    o.badges = [i === best.shortest && 'Shortest', ...o.steepness].filter(Boolean);
+  });
+  options.similar = best.similar;
+}
+
+function choose(m) {
+  if (legs[focus] && legs[focus].mode !== m) commit(R.setLegMode(route, focus, m));
+}
+
+function showCompare() {
+  const leg = legs[focus];
+  $('compare').hidden = !leg;
+  if (!leg) return;
+  const name = (i) => (i === 0 ? 'S' : i === route.waypoints.length - 1 ? (R.isLoop(route) ? 'S' : 'F') : i + 1);
+  setText('compare-title', legs.length > 1 ? `Routes for leg ${focus + 1} (${name(focus)} → ${name(focus + 1)})` : 'Compare routes');
+  $('compare-prev').hidden = $('compare-next').hidden = legs.length < 2;
+  $('compare-prev').disabled = focus === 0;
+  $('compare-next').disabled = focus === legs.length - 1;
+
+  const straight = leg.mode === 'straight';
+  $('options').replaceChildren(...(comparing ? options : []).map((o) => {
+    const item = document.createElement('li');
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.setAttribute('aria-pressed', String(o.mode === leg.mode));
+    const top = document.createElement('span');
+    top.className = 'top';
+    top.append(`${o.letter} · ${km(o.analysis.total)}`);
+    for (const text of o.badges) {
+      top.append(Object.assign(document.createElement('span'), { className: 'badge', textContent: text }));
+    }
+    const rate = climbPerKm(o.analysis);
+    const detail = document.createElement('small');
+    detail.textContent = rate === null ? 'No complete elevation data'
+      : `Climbs ${Math.round(o.analysis.climb)} m · ${rate.toFixed(1)} m per km · max ${percent(o.analysis.steepest?.grade ?? 0)}`;
+    button.append(top, detail);
+    button.addEventListener('click', () => choose(o.mode));
+    item.append(button);
+    return item;
+  }));
+
+  const states = comparing ? optionLegs().map((l) => loader.get(l.key).status) : [];
+  const loading = states.includes('pending');
+  const failed = states.includes('failed');
+  let note = '';
+  if (straight) note = 'This leg is a straight line, so there are no other routes.';
+  else if (comparing && leg.status !== 'failed') {
+    if (loading) note = 'Looking for other routes…';
+    else if (failed) note = 'Some other routes could not be loaded.';
+    else if (options.length < 2) note = 'No clearly different route was found.';
+    else if (options.similar) note = 'These routes are about equally steep.';
+    else note = 'Steepness is compared by metres climbed per km.';
+  }
+  setText('compare-note', note);
+  $('compare-load').hidden = straight || leg.status !== 'ready' || (comparing && !failed) || loading;
+  setText('compare-load', failed ? 'Try again' : 'Suggest other routes');
+}
+
+$('compare-load').addEventListener('click', () => {
+  comparing = true;
+  load();
+  loader.retry();
+});
+for (const [id, step] of [['compare-prev', -1], ['compare-next', 1]]) {
+  $(id).addEventListener('click', () => {
+    focus += step;
+    load();
+    refresh();
+  });
 }
 
 function showSummary() {
@@ -196,7 +318,7 @@ $('ask-input').addEventListener('keydown', (e) => {
 $('undo').addEventListener('click', undo);
 $('clear').addEventListener('click', () => { commit(R.emptyRoute(), ''); toast('Route cleared', undo); });
 $('reverse').addEventListener('click', () => commit(R.reverseRoute(route)));
-$('return').addEventListener('click', () => commit(R.addWaypoint(route, route.waypoints[0], mode)));
+$('return').addEventListener('click', () => edit(R.addWaypoint(route, route.waypoints[0], mode), route.modes.length));
 document.addEventListener('keydown', (e) => {
   if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z' && !e.target.closest('input, dialog')) {
     e.preventDefault();
@@ -293,6 +415,8 @@ function showSaved() {
     const load = button('', `Load ${name}`, () => {
       const loaded = store.loadRoute(id, loader);
       if (!loaded) return;
+      comparing = false; // a saved route needs no requests
+      focus = 0;
       commit(loaded, name);
       map.fit(route, legs);
       setSheet(false);

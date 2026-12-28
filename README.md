@@ -27,6 +27,19 @@ You need an internet connection for the map, the routing and the Leaflet library
 | Cross a street missing from the map | Choose **Straight line** before adding the point |
 | Read the slope at a spot | Move along the chart, or use the arrow keys on it |
 
+### Compare routes
+
+When you add or move a point, Trackit suggests up to three routes for that leg.
+The others appear as dashed lines; click a line, its label or its card to use it.
+Each card shows distance, climb and maximum slope, and marks the shortest, least
+steep and steepest route. With several legs, the ‹ › buttons switch between them.
+
+"Steep" here means metres climbed per km over the whole leg. The maximum slope is
+a poor way to rank routes, because they often share the same steepest ramp. If the
+routes hardly differ, Trackit says so instead of naming a winner. Nearly identical
+routes are hidden, so short legs may have only one or two choices. Moving a point
+returns its legs to the best route (A).
+
 Each leg remembers whether it follows roads or is a straight line. Straight legs
 have a dotted centre line. On a loop, the start marker (⟲) is also the finish;
 clicking it opens the loop.
@@ -96,9 +109,10 @@ unpaved tracks and footpaths. It knows nothing about traffic or closures.
 | [BRouter](https://brouter.de) | Road legs with elevation | Shared server, no guarantee; usually 1–4 s, sometimes 15 s |
 | [Open-Meteo](https://open-meteo.com/en/docs/elevation-api) | Heights of straight legs | 100 points per request, 600 points per minute, non-commercial use |
 
+Alternatives take two more requests, and only for the leg you are working on.
 Trackit sends one request at a time, waits for you to stop editing, asks only for
 legs that changed, and reuses earlier results. Saved routes load without any
-routing requests. Your route points are sent to these services to calculate the
+routing requests; press **Suggest other routes** to compare them again. Your route points are sent to these services to calculate the
 route, and the map tiles you view reveal the area.
 
 ## Code
@@ -107,6 +121,7 @@ route, and the map tiles you view reveal the area.
 |---|---|
 | `js/config.js` | All constants |
 | `js/analysis.js` | Distance, smoothing, grade, climb (pure functions) |
+| `js/compare.js` | Comparing alternative routes (pure functions) |
 | `js/route.js` | Editing points and leg modes (pure functions) |
 | `js/api.js`, `js/legs.js` | The two services; request queue and cache |
 | `js/map.js`, `js/chart.js` | Map and elevation chart |

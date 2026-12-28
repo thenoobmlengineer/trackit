@@ -1,6 +1,14 @@
 // The editable route: waypoints plus one mode per leg. Pure functions that
 // return a new route, so undo is just a list of earlier routes.
+//
+// A mode is 'straight', 'road' (the best road route), or 'road1', 'road2' for
+// the alternative road routes.
 import { haversine } from './analysis.js';
+import { ROUTE_OPTIONS } from './config.js';
+
+export const roadMode = (option) => (option ? `road${option}` : 'road');
+export const roadOption = (mode) => Number(mode.slice(4)) || 0;
+export const ROAD_MODES = Array.from({ length: ROUTE_OPTIONS }, (_, i) => roadMode(i));
 
 export const emptyRoute = () => ({ waypoints: [], modes: [] });
 
@@ -17,11 +25,14 @@ export function addWaypoint(route, point, mode) {
   };
 }
 
-/** Split leg `index` at a new point. Both halves keep the leg's mode. */
+/** A chosen alternative only makes sense between its original two points. */
+const plain = (mode) => (mode === 'straight' ? 'straight' : 'road');
+
+/** Split leg `index` at a new point. Both halves stay road or straight. */
 export function insertWaypoint(route, index, point) {
   return {
     waypoints: route.waypoints.toSpliced(index + 1, 0, point),
-    modes: route.modes.toSpliced(index, 1, route.modes[index], route.modes[index]),
+    modes: route.modes.toSpliced(index, 1, plain(route.modes[index]), plain(route.modes[index])),
   };
 }
 
@@ -30,7 +41,8 @@ export function moveWaypoint(route, index, point) {
   const waypoints = route.waypoints.with(index, point);
   const end = waypoints.length - 1;
   if (isLoop(route) && (index === 0 || index === end)) { waypoints[0] = point; waypoints[end] = point; }
-  return { waypoints, modes: route.modes };
+  const moved = (i) => waypoints[i] !== route.waypoints[i];
+  return { waypoints, modes: route.modes.map((m, i) => (moved(i) || moved(i + 1) ? plain(m) : m)) };
 }
 
 /** Delete a waypoint. On a loop, deleting the start only opens the loop. */
@@ -78,6 +90,6 @@ export function parseRoute(data) {
   if (!waypoints.every(ok)) return null;
   return {
     waypoints: waypoints.map(({ lat, lon }) => ({ lat, lon })),
-    modes: modes.map((m) => (m === 'straight' ? 'straight' : 'road')),
+    modes: modes.map((m) => (m === 'straight' || ROAD_MODES.includes(m) ? m : 'road')),
   };
 }

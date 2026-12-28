@@ -6,7 +6,7 @@ const sleep = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 export function createLegLoader({ fetchers, onChange, debounce = C.REQUEST_DEBOUNCE_MS, gap = C.REQUEST_GAP_MS }) {
   const cache = new Map(); // key -> { points, snap?, elevationError? }
   const failures = new Map(); // key -> message
-  let wanted = [];
+  let wanted = []; // most urgent first
   let current = null; // { key, controller }
   let timer = 0;
   let running = false;
@@ -28,7 +28,7 @@ export function createLegLoader({ fetchers, onChange, debounce = C.REQUEST_DEBOU
             // Don't queue more requests at a server that is not coping.
             if (error.serverDown) {
               for (const other of wanted) {
-                if (other.mode === leg.mode && needsLoading(other)) failures.set(other.key, error.message);
+                if ((other.mode === 'straight') === (leg.mode === 'straight') && needsLoading(other)) failures.set(other.key, error.message);
               }
             }
           }
@@ -57,8 +57,9 @@ export function createLegLoader({ fetchers, onChange, debounce = C.REQUEST_DEBOU
   }
 
   return {
-    /** Tell the loader which legs the route has now. */
-    setLegs(legs) {
+    /** Tell the loader which legs the route has now, plus extras to load after them. */
+    setLegs(routeLegs, extras = []) {
+      const legs = [...routeLegs, ...extras];
       wanted = legs;
       for (const key of failures.keys()) if (!legs.some((l) => l.key === key)) failures.delete(key);
       if (current && !legs.some((l) => l.key === current.key)) current.controller.abort();

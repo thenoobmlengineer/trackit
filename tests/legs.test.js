@@ -95,3 +95,10 @@ test('straight legs respect the API limit and survive an elevation failure', asy
   assert.ok(leg.elevationError);
   assert.ok(leg.points.every((p) => p[2] === null));
 });
+
+test('alternatives load after the route, without repeats', async () => {
+  const { loader, calls } = setup(async () => ({ points: [] }));
+  loader.setLegs([leg('a'), leg('b')], [leg('a'), leg('a1', 'road')]);
+  await wait(60);
+  assert.deepEqual(calls, ['a', 'b', 'a1']);
+});

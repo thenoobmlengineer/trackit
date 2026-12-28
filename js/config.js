@@ -25,6 +25,13 @@ export const SLOPES = {
   unknown: { label: 'No elevation data', range: '', color: '#a259c4' },
 };
 
+// --- Comparing alternative routes --------------------------------------------
+export const ROUTE_OPTIONS = 3; // per leg, including the best one (BRouter allows 4)
+export const SAME_ROAD_M = 30; // two routes this close are on the same road
+export const MIN_DIFFERENT_SHARE = 0.05; // hide options that differ by less than this
+export const MIN_DISTANCE_DIFFERENCE_M = 50; // smaller differences get no "Shortest"
+export const MIN_STEEPNESS_DIFFERENCE = 0.5; // metres climbed per km
+
 // --- Joining BRouter and Open-Meteo heights ----------------------------------
 // The two services use different terrain models, which differ by a few metres.
 // Straight legs are shifted to meet the road legs, unless the difference is
